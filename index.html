@@ -40,19 +40,28 @@ window.addEventListener('hashchange',()=>location.reload());
  try{
   const bytes=Uint8Array.from(atob(link.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0));
   const key=await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['decrypt']);
-  const response=await fetch('./'+file,{credentials:'omit',referrerPolicy:'no-referrer'});
-  if(response.status===404){status.textContent='Игра ещё не опубликована или приглашение отключено. Повторите попытку через минуту.';retry.hidden=false;bar.hidden=true;return}if(!response.ok)throw Error('load');
-  const size=Number(response.headers.get('Content-Length'));
-  const chunks=[];bar.max=size||14000000;
   let data;
-  if(response.body?.getReader){
-   let pos=0; const reader=response.body.getReader();
-   for(;;){
-    const {value,done}=await reader.read();if(done)break;
-    chunks.push(value);pos+=value.length;bar.value=pos;
-   }
-   data=new Uint8Array(await new Blob(chunks).arrayBuffer());
-  }else data=new Uint8Array(await response.arrayBuffer());
+  if(!match[1]){
+    const parts=Array(15);
+    let i=0;
+    bar.max=12975979;
+    async function part(){
+      while(i<parts.length){
+        const index=i++;
+        const res=await fetch('./game/part-'+index+'.bin',{credentials:'omit'});
+        if(!res.ok)throw Error('part');
+        parts[index]=await res.arrayBuffer();bar.value+=parts[index].byteLength;
+      }
+    }
+    await Promise.all([part(),part(),part(),part()]);
+    data=new Uint8Array(await new Blob(parts).arrayBuffer())
+  }else{
+    const response=await fetch('./'+file,{credentials:'omit',cache:'no-store'});
+    if(response.status===404){status.textContent='Игра ещё не опубликована или приглашение отключено. Повторите попытку через минуту.';retry.hidden=false;bar.hidden=true;return}
+    if(!response.ok)throw Error('load');
+    bar.removeAttribute('value');
+    data=new Uint8Array(await response.arrayBuffer())
+  }
   status.textContent='Открываем игру…';bar.value=bar.max;
   const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.subarray(0,12)},key,data.subarray(12));
   if(!window.DecompressionStream){status.textContent='Откройте ссылку в обновлённом Safari или Chrome.';bar.hidden=true;return}
